@@ -11,7 +11,8 @@ import sys
 from contextlib import closing
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,12 +21,31 @@ sys.path.insert(0, str(ROOT / "src"))
 from finsight.models.risk import load_model, predict_risk
 from finsight.optimization.debt import compare_strategies
 from finsight.recommendations.products import match_products
+from finsight.data.transaction_upload import MAX_UPLOAD_BYTES
+from backend.routes.uploads import router as uploads_router
 
 configured_log_level = getattr(logging, os.getenv("FINSIGHT_LOG_LEVEL", "INFO").upper(), logging.INFO)
 logging.basicConfig(level=configured_log_level if isinstance(configured_log_level, int) else logging.INFO)
 logger = logging.getLogger("finsight.api")
 app = FastAPI(title="FinSight", version="0.1.0",
               description="Portfolio decision-support API. Not a credit approval or denial service.")
+app.include_router(uploads_router)
+
+
+@app.middleware("http")
+async def limit_transaction_upload_request_size(request: Request, call_next):
+    """Reject oversized declared upload bodies before multipart parsing allocates a spool file."""
+    if request.method == "POST" and request.url.path == "/uploads/transactions/analyze":
+        raw_length = request.headers.get("content-length")
+        if raw_length is not None:
+            try:
+                content_length = int(raw_length)
+            except ValueError:
+                return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header."})
+            # Allow bounded multipart framing beyond the file's 10 MB payload limit.
+            if content_length > MAX_UPLOAD_BYTES + 256 * 1024:
+                return JSONResponse(status_code=413, content={"detail": "The CSV exceeds the 10 MB upload limit."})
+    return await call_next(request)
 
 
 class DebtInput(BaseModel):
@@ -285,3 +305,4 @@ def customer_profile(customer_id: str):
             "repayment_history": repayments, "debts": debts,
             "data_origin": "synthetic_demo",
             "caveat": "Sample profile and financial events are generated demonstration data."}
+

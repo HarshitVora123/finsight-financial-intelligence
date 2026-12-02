@@ -1,6 +1,6 @@
 # FinSight
 
-FinSight is a reproducible portfolio simulation for consumer-finance decision support. It combines financial behaviour analysis, repayment-risk estimates, behavioural segments, debt payoff projections, transparent hypothetical product matching, and a simulated experiment in a FastAPI + Streamlit application.
+FinSight is a reproducible portfolio simulation for consumer-finance decision support. It combines uploaded transaction insights, repayment-risk estimates, behavioural segments, debt payoff projections, transparent hypothetical product matching, and a simulated experiment in a FastAPI + Streamlit application.
 
 > **Scope:** This project is not a lending system, does not approve or deny credit, and is not financial advice. Synthetic customer, transaction, repayment, and experimental results are labelled as such. Public historical data is isolated from the synthetic dashboard profiles.
 
@@ -20,6 +20,8 @@ flowchart LR
     D --> H[K-means segmentation and PCA]
     I[Debt payoff engine] --> J[FastAPI services]
     K[Hypothetical product rules] --> J
+    U[User transaction CSV] --> V[Validation and aggregate insights]
+    V --> J
     F --> L[SQLite and reports]
     G --> J
     B --> J
@@ -165,7 +167,7 @@ python -m uvicorn backend.main:app --reload --port 8000
 python -m streamlit run app/dashboard.py
 ```
 
-The dashboard has eight views: Executive Overview, Customer Profile, Risk Prediction, Customer Segmentation, Debt Optimization, Product Matching, Experimentation and Public Data Model Evaluation. Its prediction, profile, payoff, matching and public-model report interactions call the FastAPI service. API documentation is available at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). Set `FINSIGHT_API_URL` when the API is hosted elsewhere.
+The dashboard has nine views: Executive Overview, Customer Profile, Risk Prediction, Customer Segmentation, Debt Optimization, Product Matching, Experimentation, Public Data Model Evaluation and Upload & Insights. Its prediction, profile, payoff, matching, public-model report and upload interactions call the FastAPI service. API documentation is available at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). Set `FINSIGHT_API_URL` when the API is hosted elsewhere.
 
 ### Open the dashboard
 
@@ -191,8 +193,15 @@ The dashboard is served on port 8501 and the API on port 8000. The image build c
 | POST | `/segment-customer` | Exploratory segment assignment. |
 | POST | `/optimize-debt` | Avalanche, snowball and personalized schedules. |
 | POST | `/match-products` | Ranked hypothetical product examples. |
+| POST | `/uploads/transactions/analyze` | Validate one mapped transaction CSV and return aggregate cash-flow, category and quality insights. |
 
 The API validates request types and finance ranges with Pydantic, returns 404 for unknown demo IDs and 422 for invalid affordability inputs, and documents its schema in OpenAPI.
+
+### Uploaded transaction insights
+
+The Upload & Insights view accepts one CSV up to 10 MB and 100,000 rows. Date and amount columns are required; category, transaction direction/type and customer identifier are optional. The user confirms the column mapping, how ambiguous dates should be read, and whether direction values mean income/expense, bank credit/debit, signed amounts, or should remain unclassified. Exact duplicate rows are excluded by default and the report shows the duplicate count. The service reports parse failures and missing values, then returns aggregate monthly flows and category totals where the selected fields support them. It never uses uploaded rows to train or score the risk model, run customer segmentation, or match products.
+
+The API analyzes the CSV in memory and does not retain raw rows or customer identifiers. The browser displays an aggregate report and offers a JSON download. Inputs are not currency-converted, and results are descriptive for the uploaded file only. Start FastAPI before using this view; its upload route is documented alongside the other endpoints at `/docs`.
 
 ## SQL analytics
 

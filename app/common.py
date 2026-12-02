@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -28,6 +29,26 @@ def api_call(method: str, route: str, payload: dict | None = None):
         return None, f"Backend unavailable: {exc}. Start it with `uvicorn backend.main:app --reload`."
 
 
+def upload_csv_for_analysis(filename: str, content: bytes, form: dict[str, str]):
+    """Send one CSV to the API without retaining its contents in the dashboard."""
+    try:
+        response = requests.post(
+            f"{API_BASE}/uploads/transactions/analyze",
+            files={"file": (Path(filename).name, content, "text/csv")},
+            data=form,
+            timeout=90,
+        )
+        if response.status_code >= 400:
+            try:
+                detail = response.json().get("detail", response.text)
+            except (ValueError, AttributeError):
+                detail = response.text
+            return None, str(detail)
+        return response.json(), None
+    except requests.RequestException as exc:
+        return None, f"Backend unavailable: {exc}. Start it with `uvicorn backend.main:app --reload`."
+
+
 def customer_picker(frame: pd.DataFrame, key: str = "customer_id") -> str:
     if frame.empty:
         return ""
@@ -42,3 +63,4 @@ def money(value: float) -> str:
 def show_api_warning(message: str | None) -> None:
     if message:
         st.warning(message)
+
